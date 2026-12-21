@@ -18,6 +18,8 @@ TravelConnect is a privacy-focused, location-aware social discovery mobile appli
 
 ### 🔐 Authentication
 
+![TravelConnect Splash Screen](screenshots/splash.jpg)
+
 | Login | Create Account | OTP Verification |
 |---|---|---|
 | ![Login](screenshots/login.jpg) | ![Create Account](screenshots/createaccount.jpg) | ![OTP Verification](screenshots/otpverification.jpg) |
