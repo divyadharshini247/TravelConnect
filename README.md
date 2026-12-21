@@ -14,6 +14,34 @@ TravelConnect is a privacy-focused, location-aware social discovery mobile appli
 - **Interactive Map** – Explore nearby discovery through a map-based interface.
 - **Privacy-focused Design** – Nearby discovery is off by default.
 
+## 📸 App Screenshots
+
+### 🔐 Authentication
+
+| Login | Create Account | OTP Verification |
+|---|---|---|
+| ![Login](screenshots/login.jpg) | ![Create Account](screenshots/createaccount.jpg) | ![OTP Verification](screenshots/otpverification.jpg) |
+
+### 🏠 Home
+
+| Home – Top | Home – My Chapters |
+|---|---|
+| ![Home Screen 1](screenshots/homescreen1.jpg) | ![Home Screen 2](screenshots/homescreen2.jpg) |
+
+### 🌍 Nearby Discovery
+
+![Geoapify Map](screenshots/map.jpg)
+
+### 👤 Profile
+
+| Profile – Top | Profile – Details |
+|---|---|
+| ![Profile 1](screenshots/profile1.jpg) | ![Profile 2](screenshots/profile2.jpg) |
+
+### 💬 Messaging
+
+![Messages](screenshots/messages.jpg)
+
 ## 🛠️ Tech Stack
 
 | Technology | Purpose |
