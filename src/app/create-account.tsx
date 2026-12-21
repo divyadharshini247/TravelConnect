@@ -60,6 +60,7 @@ export default function CreateAccountScreen() {
     setFormFeedback('');
     signupInFlight.current = true;
     setLoading(true);
+
     try {
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,
@@ -78,7 +79,9 @@ export default function CreateAccountScreen() {
       }
 
       if (!data.user) {
-        setFormFeedback('Supabase did not return an account. Please try again.');
+        setFormFeedback(
+          'Supabase did not return an account. Please try again.'
+        );
         return;
       }
 
@@ -108,11 +111,13 @@ export default function CreateAccountScreen() {
 
       <KeyboardAvoidingView
         style={styles.keyboardView}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        enabled
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
@@ -152,7 +157,9 @@ export default function CreateAccountScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={30}
+                returnKeyType="next"
               />
+
               {usernameError ? (
                 <Text style={styles.inlineError}>{usernameError}</Text>
               ) : null}
@@ -171,6 +178,7 @@ export default function CreateAccountScreen() {
                 value={realName}
                 onChangeText={setRealName}
                 autoCapitalize="words"
+                returnKeyType="next"
               />
             </View>
 
@@ -190,7 +198,9 @@ export default function CreateAccountScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
+                returnKeyType="next"
               />
+
               {emailError ? (
                 <Text style={styles.inlineError}>{emailError}</Text>
               ) : null}
@@ -212,6 +222,9 @@ export default function CreateAccountScreen() {
                   }}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={handleContinue}
                 />
 
                 <Pressable
@@ -227,6 +240,7 @@ export default function CreateAccountScreen() {
               <Text style={styles.passwordHint}>
                 Use at least 8 characters for your password.
               </Text>
+
               {passwordError ? (
                 <Text style={styles.inlineError}>{passwordError}</Text>
               ) : null}

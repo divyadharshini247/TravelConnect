@@ -17,12 +17,18 @@ import { supabase } from '../lib/supabase';
 
 export default function LoginScreen() {
   const router = useRouter();
+
+  const emailRef = useRef<any>(null);
+  const passwordRef = useRef<any>(null);
+
   const { notice, noticeType, noticeId } = useLocalSearchParams<{
     notice?: string;
     noticeType?: string;
     noticeId?: string;
   }>();
+
   const loginInFlight = useRef(false);
+
   const routeNotice = typeof notice === 'string' ? notice : '';
   const routeNoticeKey = `${noticeType ?? ''}:${noticeId ?? ''}:${routeNotice}`;
 
@@ -34,30 +40,44 @@ export default function LoginScreen() {
   const [passwordError, setPasswordError] = useState('');
   const [formFeedback, setFormFeedback] = useState('');
   const [formFeedbackIsError, setFormFeedbackIsError] = useState(true);
+
   const [dismissedNoticeKey, setDismissedNoticeKey] = useState<string | null>(
     null
   );
+
   const showRouteNotice =
     Boolean(routeNotice) && dismissedNoticeKey !== routeNoticeKey;
+
   const visibleFeedback = showRouteNotice ? routeNotice : formFeedback;
+
   const visibleFeedbackIsError = showRouteNotice
     ? noticeType !== 'success'
     : formFeedbackIsError;
 
   const clearFormFeedback = () => {
     setFormFeedback('');
-    if (routeNotice) setDismissedNoticeKey(routeNoticeKey);
+
+    if (routeNotice) {
+      setDismissedNoticeKey(routeNoticeKey);
+    }
   };
 
   const handleLogin = async () => {
     const missingEmail = !email.trim();
     const missingPassword = !password;
+
     clearFormFeedback();
     setFormFeedbackIsError(true);
+
     setEmailError(missingEmail ? 'Enter your email address.' : '');
     setPasswordError(missingPassword ? 'Enter your password.' : '');
 
     if (missingEmail || missingPassword) {
+      if (missingEmail) {
+        emailRef.current?.focus();
+      } else {
+        passwordRef.current?.focus();
+      }
       return;
     }
 
@@ -65,6 +85,7 @@ export default function LoginScreen() {
 
     loginInFlight.current = true;
     setLoading(true);
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
@@ -100,11 +121,12 @@ export default function LoginScreen() {
 
       <KeyboardAvoidingView
         style={styles.keyboardView}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
@@ -135,6 +157,7 @@ export default function LoginScreen() {
               <Text style={styles.label}>Email Address</Text>
 
               <TextInput
+                ref={emailRef}
                 style={styles.input}
                 placeholder="Enter your email address"
                 placeholderTextColor="#8A9995"
@@ -148,7 +171,10 @@ export default function LoginScreen() {
                 autoCapitalize="none"
                 keyboardType="email-address"
                 autoCorrect={false}
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
               />
+
               {emailError ? (
                 <Text style={styles.inlineError}>{emailError}</Text>
               ) : null}
@@ -159,6 +185,7 @@ export default function LoginScreen() {
 
               <View style={styles.passwordContainer}>
                 <TextInput
+                  ref={passwordRef}
                   style={styles.passwordInput}
                   placeholder="Enter your password"
                   placeholderTextColor="#8A9995"
@@ -171,6 +198,9 @@ export default function LoginScreen() {
                   }}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={handleLogin}
                 />
 
                 <Pressable
@@ -182,6 +212,7 @@ export default function LoginScreen() {
                   </Text>
                 </Pressable>
               </View>
+
               {passwordError ? (
                 <Text style={styles.inlineError}>{passwordError}</Text>
               ) : null}

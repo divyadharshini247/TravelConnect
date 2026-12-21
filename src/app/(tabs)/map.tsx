@@ -2,10 +2,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,17 +13,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import MapView, {
-  Marker,
-  UrlTile,
-  type Region,
-} from 'react-native-maps';
+import WebView from 'react-native-webview';
 
 import { useDiscovery } from '../../context/DiscoveryContext';
 import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../lib/supabase';
 
-// GEOAPIFY API KEY FROM .env
 const GEOAPIFY_API_KEY =
   process.env.EXPO_PUBLIC_GEOAPIFY_API_KEY || '';
 
@@ -37,15 +31,106 @@ type DiscoverableProfile = {
   interests: string[] | null;
 };
 
-const DEFAULT_REGION: Region = {
-  latitude: 20.5937,
-  longitude: 78.9629,
-  latitudeDelta: 30,
-  longitudeDelta: 30,
+type Coordinates = {
+  latitude: number;
+  longitude: number;
 };
 
+function createMapHtml(apiKey: string, darkMode: boolean) {
+  const background = darkMode ? '#172D30' : '#DCE9DD';
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <style>
+    html, body, #map {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: ${background};
+    }
+
+    .leaflet-container {
+      background: ${background};
+      font-family: Arial, sans-serif;
+    }
+
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    const apiKey = ${JSON.stringify(apiKey)};
+
+    const map = L.map('map', {
+      zoomControl: true,
+      attributionControl: true
+    }).setView([20.5937, 78.9629], 5);
+
+    L.tileLayer(
+      'https://maps.geoapify.com/v1/tile/osm-carto/{z}/{x}/{y}.png?apiKey=' + encodeURIComponent(apiKey),
+      {
+        maxZoom: 20,
+        attribution:
+          '&copy; <a href="https://www.geoapify.com/">Geoapify</a> | &copy; OpenStreetMap contributors'
+      }
+    ).addTo(map);
+
+    let myLocationMarker = null;
+
+    window.setTravelConnectLocation = function(latitude, longitude) {
+      const position = [latitude, longitude];
+
+      if (myLocationMarker) {
+        map.removeLayer(myLocationMarker);
+      }
+
+      myLocationMarker = L.circleMarker(position, {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#087E83',
+        fillOpacity: 1
+      }).addTo(map);
+
+      myLocationMarker.bindPopup('Your current location');
+      map.setView(position, 15, { animate: true });
+    };
+
+    window.centerOnTravelConnectLocation = function() {
+      if (myLocationMarker) {
+        map.setView(myLocationMarker.getLatLng(), 15, {
+          animate: true
+        });
+      }
+    };
+
+    window.travelConnectMapReady = true;
+  </script>
+</body>
+</html>
+`;
+}
+
 export default function MapScreen() {
-  const mapRef = useRef<MapView | null>(null);
+  const mapRef = useRef<WebView>(null);
 
   const { nearbyDiscovery } = useDiscovery();
   const { colors: themeColors, mode } = useTheme();
@@ -78,35 +163,56 @@ export default function MapScreen() {
 
   const styles = createStyles(COLORS);
 
-  const [currentLocation, setCurrentLocation] = useState<{
-    latitude: number;
-    longitude: number;
-  } | null>(null);
+  const mapHtml = useMemo(
+    () => createMapHtml(GEOAPIFY_API_KEY, mode === 'dark'),
+    [mode]
+  );
+
+  const [currentLocation, setCurrentLocation] =
+    useState<Coordinates | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [hasPermission, setHasPermission] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
 
   const [locationMessage, setLocationMessage] = useState(
     'Finding your location...'
   );
+
   const [locationError, setLocationError] = useState('');
+
   const [mapNotice, setMapNotice] = useState(
     GEOAPIFY_API_KEY
       ? ''
       : 'Map tiles are unavailable until the Geoapify key is configured.'
   );
+
   const locationRequestInFlight = useRef(false);
 
   const [discoverableProfiles, setDiscoverableProfiles] = useState<
     DiscoverableProfile[]
   >([]);
+
   const [discoveryLoading, setDiscoveryLoading] = useState(true);
   const [discoveryRefreshing, setDiscoveryRefreshing] = useState(false);
   const [discoveryError, setDiscoveryError] = useState('');
+
   const discoveryRequestId = useRef(0);
-  const discoveryLoadInFlight = useRef(false);
   const discoveryLoadCount = useRef(0);
+  const discoveryLoadInFlight = useRef(false);
   const discoveryRefreshInFlight = useRef(false);
+
+  useEffect(() => {
+    if (!mapReady || !currentLocation) return;
+
+    mapRef.current?.injectJavaScript(`
+      window.setTravelConnectLocation(
+        ${currentLocation.latitude},
+        ${currentLocation.longitude}
+      );
+      true;
+    `);
+  }, [currentLocation, mapReady]);
 
   const getCurrentLocation = useCallback(async () => {
     if (locationRequestInFlight.current) return;
@@ -114,19 +220,23 @@ export default function MapScreen() {
     locationRequestInFlight.current = true;
 
     try {
-      let permission = await Location.getForegroundPermissionsAsync();
+      let permission =
+        await Location.getForegroundPermissionsAsync();
 
       if (permission.status === 'undetermined') {
-        permission = await Location.requestForegroundPermissionsAsync();
+        permission =
+          await Location.requestForegroundPermissionsAsync();
       }
 
       if (permission.status !== 'granted') {
         setHasPermission(false);
         setCurrentLocation(null);
         setLocationMessage('Location permission is off');
+
         setLocationError(
           'Allow location access in your device settings to show your position.'
         );
+
         return;
       }
 
@@ -137,24 +247,16 @@ export default function MapScreen() {
         accuracy: Location.Accuracy.Balanced,
       });
 
-      const coords = {
+      const coords: Coordinates = {
         latitude: result.coords.latitude,
         longitude: result.coords.longitude,
       };
 
       setCurrentLocation(coords);
-
-      const newRegion: Region = {
-        ...coords,
-        latitudeDelta: 0.015,
-        longitudeDelta: 0.015,
-      };
-
-      mapRef.current?.animateToRegion(newRegion, 1000);
-
       setLocationMessage('Your current location');
     } catch (error) {
       setLocationMessage('Unable to find your location');
+
       setLocationError(
         error instanceof Error
           ? error.message
@@ -177,7 +279,9 @@ export default function MapScreen() {
   const loadNearbyProfiles = useCallback(async () => {
     discoveryLoadCount.current += 1;
     discoveryLoadInFlight.current = true;
+
     const requestId = ++discoveryRequestId.current;
+
     setDiscoveryLoading(true);
     setDiscoveryError('');
 
@@ -188,8 +292,11 @@ export default function MapScreen() {
       );
 
       if (error) throw error;
+
       if (!Array.isArray(data)) {
-        throw new Error('The discovery service returned an unexpected response.');
+        throw new Error(
+          'The discovery service returned an unexpected response.'
+        );
       }
 
       if (requestId === discoveryRequestId.current) {
@@ -207,14 +314,17 @@ export default function MapScreen() {
       if (requestId === discoveryRequestId.current) {
         setDiscoveryLoading(false);
       }
+
       discoveryLoadCount.current -= 1;
-      discoveryLoadInFlight.current = discoveryLoadCount.current > 0;
+      discoveryLoadInFlight.current =
+        discoveryLoadCount.current > 0;
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       void loadNearbyProfiles();
+
       return () => {
         discoveryRequestId.current += 1;
       };
@@ -241,7 +351,15 @@ export default function MapScreen() {
   }, [loadNearbyProfiles]);
 
   const goToMyLocation = () => {
-    if (locationRequestInFlight.current) return;
+    if (loading || locationRequestInFlight.current) return;
+
+    if (currentLocation && mapReady) {
+      mapRef.current?.injectJavaScript(`
+        window.centerOnTravelConnectLocation();
+        true;
+      `);
+      return;
+    }
 
     setLoading(true);
     void getCurrentLocation();
@@ -261,56 +379,29 @@ export default function MapScreen() {
         barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
       />
 
-      {/* FULL SCREEN GEOAPIFY MAP */}
-      <MapView
+      <WebView<unknown>
         ref={mapRef}
         style={styles.map}
-        initialRegion={DEFAULT_REGION}
-        showsUserLocation={false}
-        showsMyLocationButton={false}
-        showsCompass
-        toolbarEnabled
-        mapType={Platform.OS === 'android' ? 'none' : 'standard'}
-      >
-        {/* GEOAPIFY MAP TILES */}
-        {GEOAPIFY_API_KEY ? (
-          <UrlTile
-            urlTemplate={`https://maps.geoapify.com/v1/tile/osm-carto/{z}/{x}/{y}.png?apiKey=${GEOAPIFY_API_KEY}`}
-            maximumZ={20}
-            flipY={false}
-            tileSize={256}
-          />
-        ) : null}
+        source={{ html: mapHtml }}
+        originWhitelist={['*']}
+        javaScriptEnabled
+        domStorageEnabled
+        onLoadEnd={() => setMapReady(true)}
+        onError={() => {
+          setMapNotice(
+            'The map could not load. Please check your internet connection.'
+          );
+        }}
+        onHttpError={() => {
+          setMapNotice(
+            'The map service could not be reached. Check your internet connection and Geoapify key.'
+          );
+        }}
+        scrollEnabled={false}
+        bounces={false}
+        allowsInlineMediaPlayback
+      />
 
-        {/* CUSTOM CURRENT LOCATION MARKER */}
-        {hasPermission && currentLocation && (
-          <Marker
-            coordinate={currentLocation}
-            anchor={{ x: 0.5, y: 0.5 }}
-            zIndex={10}
-          >
-            <View style={styles.myLocationMarker}>
-              <View style={styles.myLocationMarkerInner}>
-                <Ionicons
-                  name="navigate"
-                  size={23}
-                  color="#FFFFFF"
-                />
-              </View>
-            </View>
-          </Marker>
-        )}
-
-      </MapView>
-
-      {/* GEOAPIFY ATTRIBUTION */}
-      <View style={styles.attribution} pointerEvents="none">
-        <Text style={styles.attributionText}>
-          © Geoapify | © OpenStreetMap contributors
-        </Text>
-      </View>
-
-      {/* TOP HEADER */}
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Explore</Text>
@@ -331,7 +422,6 @@ export default function MapScreen() {
         </Pressable>
       </View>
 
-      {/* LOCATION STATUS */}
       <View style={styles.locationCard}>
         <View style={styles.locationIcon}>
           <Ionicons
@@ -351,11 +441,13 @@ export default function MapScreen() {
               ? 'Your exact location is visible only on your device'
               : 'Enable location to explore nearby'}
           </Text>
+
           {locationError ? (
             <Text accessibilityRole="alert" style={styles.locationError}>
               {locationError}
             </Text>
           ) : null}
+
           {mapNotice ? (
             <Text style={styles.mapNotice}>{mapNotice}</Text>
           ) : null}
@@ -369,7 +461,6 @@ export default function MapScreen() {
         )}
       </View>
 
-      {/* MAP LABEL */}
       <View style={styles.mapLabel}>
         <View style={styles.liveDot} />
 
@@ -378,9 +469,11 @@ export default function MapScreen() {
         </Text>
       </View>
 
-      {/* CURRENT LOCATION BUTTON */}
       <Pressable
-        style={[styles.myLocationButton, loading && styles.locationButtonLoading]}
+        style={[
+          styles.myLocationButton,
+          loading && styles.locationButtonLoading,
+        ]}
         onPress={goToMyLocation}
         disabled={loading}
       >
@@ -391,7 +484,6 @@ export default function MapScreen() {
         />
       </Pressable>
 
-      {/* DISCOVERY PROFILES: profile cards are shown without map coordinates. */}
       <View style={styles.bottomCard}>
         <View style={styles.bottomHeader}>
           <View style={styles.bottomIcon}>
@@ -403,7 +495,9 @@ export default function MapScreen() {
           </View>
 
           <View style={styles.bottomText}>
-            <Text style={styles.bottomTitle}>Discoverable travellers</Text>
+            <Text style={styles.bottomTitle}>
+              Discoverable travellers
+            </Text>
 
             <Text style={styles.bottomSubtitle}>
               Opt-in profiles only. User locations are not shown.
@@ -429,21 +523,31 @@ export default function MapScreen() {
         >
           {discoveryLoading ? (
             <View style={styles.discoveryStatus}>
-              <ActivityIndicator size="small" color={COLORS.teal} />
+              <ActivityIndicator
+                size="small"
+                color={COLORS.teal}
+              />
+
               <Text style={styles.discoveryStatusText}>
                 Loading profiles...
               </Text>
             </View>
           ) : discoveryError ? (
             <View style={styles.discoveryStatus}>
-              <Text accessibilityRole="alert" style={styles.discoveryError}>
+              <Text
+                accessibilityRole="alert"
+                style={styles.discoveryError}
+              >
                 {discoveryError}
               </Text>
+
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void refreshNearbyProfiles()}
               >
-                <Text style={styles.discoveryRetry}>Try again</Text>
+                <Text style={styles.discoveryRetry}>
+                  Try again
+                </Text>
               </Pressable>
             </View>
           ) : discoverableProfiles.length === 0 ? (
@@ -452,20 +556,31 @@ export default function MapScreen() {
             </Text>
           ) : (
             discoverableProfiles.map((profile) => (
-              <View key={profile.id} style={styles.discoveryProfile}>
+              <View
+                key={profile.id}
+                style={styles.discoveryProfile}
+              >
                 <View style={styles.discoveryAvatar}>
                   <Text style={styles.discoveryAvatarText}>
                     {profile.avatar || '🧑🏻‍🚀'}
                   </Text>
                 </View>
+
                 <View style={styles.discoveryProfileInfo}>
-                  <Text style={styles.discoveryName} numberOfLines={1}>
+                  <Text
+                    style={styles.discoveryName}
+                    numberOfLines={1}
+                  >
                     {profile.display_name?.trim() ||
                       profile.username?.trim() ||
                       'Traveler'}
                   </Text>
+
                   {profile.username ? (
-                    <Text style={styles.discoveryUsername} numberOfLines={1}>
+                    <Text
+                      style={styles.discoveryUsername}
+                      numberOfLines={1}
+                    >
                       @{profile.username}
                     </Text>
                   ) : null}
@@ -492,22 +607,7 @@ function createStyles(COLORS: any) {
       left: 0,
       right: 0,
       bottom: 0,
-    },
-
-    attribution: {
-      position: 'absolute',
-      left: 12,
-      bottom: '37%',
-      backgroundColor: 'rgba(255,255,255,0.88)',
-      paddingHorizontal: 7,
-      paddingVertical: 4,
-      borderRadius: 6,
-      elevation: 2,
-    },
-
-    attributionText: {
-      fontSize: 9,
-      color: '#263B3B',
+      backgroundColor: COLORS.mapBackground,
     },
 
     header: {
@@ -623,28 +723,6 @@ function createStyles(COLORS: any) {
       fontSize: 11,
       fontWeight: '700',
       color: COLORS.lightCardText,
-    },
-
-    myLocationMarker: {
-      width: 50,
-      height: 50,
-      borderRadius: 25,
-      backgroundColor: 'rgba(8, 126, 131, 0.20)',
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 1.5,
-      borderColor: COLORS.teal,
-    },
-
-    myLocationMarkerInner: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      backgroundColor: COLORS.teal,
-      borderWidth: 2,
-      borderColor: '#FFFFFF',
-      justifyContent: 'center',
-      alignItems: 'center',
     },
 
     myLocationButton: {

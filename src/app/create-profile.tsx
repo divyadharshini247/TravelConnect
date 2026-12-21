@@ -29,36 +29,25 @@ const COLORS = {
 };
 
 const AVATARS = [
-  '🧑🏻‍🚀',
-  '🧑🏻‍🎨',
-  '🧑🏻‍💻',
-  '🧑🏻‍🍳',
-  '🧑🏻‍🎤',
-  '🧑🏻‍⚕️',
-  '🧑🏻‍🏫',
-  '🧑🏻‍🎓',
-  '🌻',
-  '😈',
-  '🦋',
-  '🌙',
+  '🧑🏻‍🚀', '🧑🏻‍🎨', '🧑🏻‍💻', '🧑🏻‍🍳',
+  '🧑🏻‍🎤', '🧑🏻‍⚕️', '🧑🏻‍🏫', '🧑🏻‍🎓',
+  '🌻', '😈', '🦋', '🌙',
 ];
 
 const INTERESTS = [
-  'Adventure',
-  'Road Trips',
-  'Photography',
-  'Food',
-  'Nature',
-  'Culture',
-  'Camping',
-  'Beaches',
-  'Mountains',
-  'Music',
+  'Adventure', 'Road Trips', 'Photography', 'Food',
+  'Nature', 'Culture', 'Camping', 'Beaches',
+  'Mountains', 'Music',
 ];
 
 export default function CreateProfileScreen() {
   const router = useRouter();
   const profileSaveInFlight = useRef(false);
+
+  const displayNameRef = useRef<any>(null);
+  const usernameRef = useRef<any>(null);
+  const bioRef = useRef<any>(null);
+  const locationRef = useRef<any>(null);
 
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
@@ -133,6 +122,11 @@ export default function CreateProfileScreen() {
     setFormFeedback('');
 
     if (nameIsEmpty || usernameIsEmpty) {
+      if (nameIsEmpty) {
+        displayNameRef.current?.focus();
+      } else {
+        usernameRef.current?.focus();
+      }
       return;
     }
 
@@ -152,7 +146,8 @@ export default function CreateProfileScreen() {
         router.replace({
           pathname: '/login',
           params: {
-            notice: 'Your session expired. Please log in to complete your profile.',
+            notice:
+              'Your session expired. Please log in to complete your profile.',
           },
         });
         return;
@@ -203,17 +198,20 @@ export default function CreateProfileScreen() {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={styles.scrollContent}
         >
-          {/* Header */}
           <View style={styles.header}>
             <Pressable
-              onPress={() => router.back()}
+              onPress={() => {
+                Keyboard.dismiss();
+                router.back();
+              }}
               style={styles.backButton}
               hitSlop={10}
             >
@@ -227,7 +225,6 @@ export default function CreateProfileScreen() {
             </View>
           </View>
 
-          {/* Intro */}
           <View style={styles.intro}>
             <Text style={styles.eyebrow}>YOUR JOURNEY STARTS HERE</Text>
             <Text style={styles.heading}>
@@ -241,7 +238,6 @@ export default function CreateProfileScreen() {
             </Text>
           </View>
 
-          {/* Avatar card */}
           <View style={styles.avatarCard}>
             <View style={styles.avatarTopRow}>
               <View>
@@ -287,7 +283,6 @@ export default function CreateProfileScreen() {
             </View>
           </View>
 
-          {/* Personal details */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionEyebrow}>
               THE PERSON BEHIND THE JOURNEY
@@ -299,6 +294,7 @@ export default function CreateProfileScreen() {
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>DISPLAY NAME</Text>
               <TextInput
+                ref={displayNameRef}
                 style={styles.input}
                 placeholder="What should we call you?"
                 placeholderTextColor={COLORS.muted}
@@ -310,6 +306,8 @@ export default function CreateProfileScreen() {
                 }}
                 maxLength={35}
                 autoCapitalize="words"
+                returnKeyType="next"
+                onSubmitEditing={() => usernameRef.current?.focus()}
               />
               {showNameError && (
                 <Text style={styles.errorText}>
@@ -325,6 +323,7 @@ export default function CreateProfileScreen() {
               <View style={styles.usernameContainer}>
                 <Text style={styles.usernameAt}>@</Text>
                 <TextInput
+                  ref={usernameRef}
                   style={styles.usernameInput}
                   placeholder="yourusername"
                   placeholderTextColor={COLORS.muted}
@@ -340,6 +339,8 @@ export default function CreateProfileScreen() {
                   maxLength={20}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  returnKeyType="next"
+                  onSubmitEditing={() => bioRef.current?.focus()}
                 />
               </View>
               <Text style={styles.helperText}>
@@ -357,6 +358,7 @@ export default function CreateProfileScreen() {
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>YOUR BIO</Text>
               <TextInput
+                ref={bioRef}
                 style={styles.bioInput}
                 placeholder="A traveller, a dreamer, a story collector..."
                 placeholderTextColor={COLORS.muted}
@@ -365,6 +367,9 @@ export default function CreateProfileScreen() {
                 multiline
                 maxLength={150}
                 textAlignVertical="top"
+                returnKeyType="next"
+                blurOnSubmit
+                onSubmitEditing={() => locationRef.current?.focus()}
               />
               <Text style={styles.characterCount}>{bio.length}/150</Text>
             </View>
@@ -374,17 +379,19 @@ export default function CreateProfileScreen() {
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>BASED IN (OPTIONAL)</Text>
               <TextInput
+                ref={locationRef}
                 style={styles.input}
                 placeholder="Your city"
                 placeholderTextColor={COLORS.muted}
                 value={location}
                 onChangeText={setLocation}
                 maxLength={40}
+                returnKeyType="done"
+                onSubmitEditing={() => Keyboard.dismiss()}
               />
             </View>
           </View>
 
-          {/* Interests */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionEyebrow}>WHAT MOVES YOU?</Text>
             <Text style={styles.sectionTitle}>Your kind of journey</Text>
@@ -420,7 +427,6 @@ export default function CreateProfileScreen() {
             })}
           </View>
 
-          {/* Privacy note */}
           <View style={styles.privacyCard}>
             <View style={styles.privacyIcon}>
               <Text style={styles.privacyIconText}>✧</Text>
@@ -434,7 +440,6 @@ export default function CreateProfileScreen() {
             </View>
           </View>
 
-          {/* Complete */}
           {formFeedback ? (
             <Text accessibilityRole="alert" style={styles.errorText}>
               {formFeedback}
@@ -453,9 +458,7 @@ export default function CreateProfileScreen() {
             <Text style={styles.completeButtonText}>
               {loading ? 'Saving Profile...' : 'Complete my profile'}
             </Text>
-            {!loading && (
-              <Text style={styles.completeArrow}>→</Text>
-            )}
+            {!loading && <Text style={styles.completeArrow}>→</Text>}
           </Pressable>
 
           <Text style={styles.footerText}>
@@ -472,60 +475,51 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-
   flex: {
     flex: 1,
   },
-
   scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: 22,
     paddingBottom: 38,
   },
-
   header: {
     height: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-
   backButton: {
     width: 38,
     height: 38,
     justifyContent: 'center',
   },
-
   backArrow: {
     color: COLORS.navy,
     fontSize: 38,
     lineHeight: 40,
     fontWeight: '300',
   },
-
   brand: {
     color: COLORS.navy,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 3,
   },
-
   headerRight: {
     width: 38,
     alignItems: 'flex-end',
   },
-
   stepText: {
     color: COLORS.muted,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1,
   },
-
   intro: {
     paddingTop: 27,
     paddingBottom: 25,
   },
-
   eyebrow: {
     color: COLORS.muted,
     fontSize: 10,
@@ -533,7 +527,6 @@ const styles = StyleSheet.create({
     letterSpacing: 2.2,
     marginBottom: 12,
   },
-
   heading: {
     color: COLORS.navy,
     fontSize: 43,
@@ -541,12 +534,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -1.8,
   },
-
   headingAccent: {
     fontWeight: '300',
     fontStyle: 'italic',
   },
-
   subtitle: {
     color: COLORS.muted,
     fontSize: 13,
@@ -554,7 +545,6 @@ const styles = StyleSheet.create({
     marginTop: 13,
     maxWidth: 310,
   },
-
   avatarCard: {
     backgroundColor: COLORS.white,
     borderRadius: 25,
@@ -563,37 +553,31 @@ const styles = StyleSheet.create({
     padding: 20,
     marginBottom: 31,
   },
-
   avatarTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },
-
   sectionEyebrow: {
     color: COLORS.muted,
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1.7,
   },
-
   avatarTitle: {
     color: COLORS.navy,
     fontSize: 19,
     fontWeight: '700',
     marginTop: 6,
   },
-
   sparkle: {
     color: COLORS.navy,
     fontSize: 25,
   },
-
   avatarPreviewArea: {
     alignItems: 'center',
     paddingVertical: 23,
   },
-
   avatarOuterRing: {
     width: 112,
     height: 112,
@@ -604,7 +588,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.background,
   },
-
   avatarInner: {
     width: 94,
     height: 94,
@@ -613,17 +596,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   avatarEmoji: {
     fontSize: 53,
   },
-
   avatarHint: {
     color: COLORS.muted,
     fontSize: 11,
     marginTop: 11,
   },
-
   chooseLabel: {
     color: COLORS.muted,
     fontSize: 9,
@@ -631,13 +611,11 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginBottom: 13,
   },
-
   avatarGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
   },
-
   avatarOption: {
     width: '22%',
     aspectRatio: 1,
@@ -649,17 +627,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
-
   avatarOptionSelected: {
     borderColor: COLORS.navy,
     borderWidth: 2,
     backgroundColor: '#F5F1F1',
   },
-
   avatarOptionEmoji: {
     fontSize: 27,
   },
-
   selectedCheck: {
     position: 'absolute',
     top: -5,
@@ -671,17 +646,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   checkText: {
     color: COLORS.white,
     fontSize: 11,
     fontWeight: '800',
   },
-
   sectionHeader: {
     marginBottom: 15,
   },
-
   sectionTitle: {
     color: COLORS.navy,
     fontSize: 22,
@@ -689,14 +661,12 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     marginTop: 6,
   },
-
   sectionDescription: {
     color: COLORS.muted,
     fontSize: 12,
     lineHeight: 19,
     marginTop: 6,
   },
-
   formCard: {
     backgroundColor: COLORS.white,
     borderRadius: 22,
@@ -705,11 +675,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 17,
     marginBottom: 31,
   },
-
   fieldGroup: {
     paddingVertical: 17,
   },
-
   fieldLabel: {
     color: COLORS.muted,
     fontSize: 9,
@@ -717,44 +685,37 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginBottom: 10,
   },
-
   input: {
     color: COLORS.navy,
     fontSize: 14,
     paddingVertical: 5,
     paddingHorizontal: 0,
   },
-
   fieldDivider: {
     height: 1,
     backgroundColor: COLORS.border,
   },
-
   usernameContainer: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-
   usernameAt: {
     color: COLORS.navy,
     fontSize: 16,
     fontWeight: '700',
     marginRight: 5,
   },
-
   usernameInput: {
     flex: 1,
     color: COLORS.navy,
     fontSize: 14,
     paddingVertical: 5,
   },
-
   helperText: {
     color: COLORS.muted,
     fontSize: 10,
     marginTop: 7,
   },
-
   bioInput: {
     minHeight: 75,
     color: COLORS.navy,
@@ -762,27 +723,23 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     padding: 0,
   },
-
   characterCount: {
     color: COLORS.muted,
     fontSize: 10,
     textAlign: 'right',
     marginTop: 5,
   },
-
   errorText: {
     color: '#C44738',
     fontSize: 11,
     marginTop: 7,
   },
-
   interestContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 9,
     marginBottom: 27,
   },
-
   interestChip: {
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -791,22 +748,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 11,
   },
-
   interestChipSelected: {
     backgroundColor: COLORS.navy,
     borderColor: COLORS.navy,
   },
-
   interestText: {
     color: COLORS.navy,
     fontSize: 11,
     fontWeight: '600',
   },
-
   interestTextSelected: {
     color: COLORS.white,
   },
-
   privacyCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -817,7 +770,6 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 25,
   },
-
   privacyIcon: {
     width: 34,
     height: 34,
@@ -827,29 +779,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 12,
   },
-
   privacyIconText: {
     color: COLORS.navy,
     fontSize: 21,
   },
-
   privacyContent: {
     flex: 1,
   },
-
   privacyTitle: {
     color: COLORS.navy,
     fontSize: 12,
     fontWeight: '700',
     marginBottom: 5,
   },
-
   privacyDescription: {
     color: COLORS.muted,
     fontSize: 11,
     lineHeight: 17,
   },
-
   completeButton: {
     height: 58,
     borderRadius: 17,
@@ -859,25 +806,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
-
   completeButtonText: {
     color: COLORS.white,
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 0.3,
   },
-
   completeArrow: {
     color: COLORS.white,
     fontSize: 21,
     marginLeft: 12,
   },
-
   buttonPressed: {
     opacity: 0.85,
     transform: [{ scale: 0.99 }],
   },
-
   footerText: {
     color: COLORS.muted,
     fontSize: 9,
